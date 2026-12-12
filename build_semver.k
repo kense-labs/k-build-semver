@@ -38,3 +38,68 @@ fn matches(rule: const u8[:], v: const u8[:]) -> bool {
     } }
     return compare(v, rule) == 0;
 }
+
+// Unicode White_Space at the start of a UTF-8 byte slice.
+fn space_width(s: const u8[:]) -> i64 {
+    if s.len == 0 { return 0; }
+    if s[0] == 32 || (s[0] >= 9 && s[0] <= 13) { return 1; }
+    if s.len < 2 { return 0; }
+    if s[0] == 194 && (s[1] == 133 || s[1] == 160) { return 2; }
+    if s.len < 3 { return 0; }
+    if s[0] == 225 && s[1] == 154 && s[2] == 128 { return 3; }
+    if s[0] == 227 && s[1] == 128 && s[2] == 128 { return 3; }
+    if s[0] == 226 {
+        if s[1] == 129 && s[2] == 159 { return 3; }
+        if s[1] == 128 && ((s[2] >= 128 && s[2] <= 138) || s[2] == 168 || s[2] == 169 || s[2] == 175) { return 3; }
+    }
+    return 0;
+}
+fn fits_component(x: const u8[:]) -> bool {
+    return compare_part(x, "18446744073709551615") <= 0;
+}
+fn bounded_version(s: const u8[:]) -> bool {
+    if !valid(s) { return false; }
+    let body, metadata, has_metadata = split_once(s, '+');
+    let core, pre, has_pre = split_once(body, '-');
+    for part in split(core, '.') { if !fits_component(part) { return false; } }
+    if has_pre { for part in split(pre, '.') { if numeric(part) && !fits_component(part) { return false; } } }
+    return true;
+}
+fn parse_tolerant(s: const u8[:], out: u8[>..]&) -> bool {
+    var start = 0;
+    var end = 0;
+    var i = 0;
+    while i < s.len {
+        let width = space_width(s[i..]);
+        if width == 0 { i += 1; end = i; }
+        else { i += width; if end == 0 { start = i; } }
+    }
+    if start >= end { return false; }
+    if s[start] == 'v' { start += 1; }
+    var result = str("");
+    for j in 3 {
+        if j > 0 { result.push('.'); }
+        if start == end { return false; }
+        var next = start;
+        while next < end && ascii::is_digit(s[next]) { next += 1; }
+        if next == start && (j < 2 || end - start < 2) { return false; }
+        while start < next && s[start] == '0' { start += 1; }
+        if start == next { result.push('0'); }
+        else { result.append(s[start..next]); }
+        if j == 2 { result.append(s[next..end]); break; }
+        if next == end {
+            result.append(".0");
+            if j == 0 { result.append(".0"); }
+            break;
+        }
+        if s[next] != '.' { return false; }
+        start = next + 1;
+    }
+    if !bounded_version(result) { return false; }
+    out.clear(); out.append(result); return true;
+}
+fn compare_tolerant(version: const u8[:], minimum: const u8[:]) -> i64 {
+    var normalized = str("");
+    if !bounded_version(minimum) || !parse_tolerant(version, normalized) { return -2; }
+    return compare(normalized, minimum);
+}
