@@ -1,0 +1,8 @@
+{
+  "scope": "解析 SemVer 三段版本、预发布与构建标识，比较任意长度数字及检查单个比较约束。",
+  "domain": "对 SemVer 示例序列两两比较，另测前导零和非法标识。",
+  "mutant": [
+    "    if x { if a.len < b.len { return -1; } if a.len > b.len { return 1; } }",
+    "    if x { if a.len > b.len { return -1; } if a.len > b.len { return 1; } }"
+  ]
+}
