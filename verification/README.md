@@ -1,19 +1,19 @@
 # 有限域契约验证
 
-- 实现提交 `3f48d91a199b6f297b55f0b0860b70cd73c87052`，工具 `k v0.2.2-1-gad64ed9-dirty (runtime 2f7840622c2e)`
-- [端到端程序](../tests/e2e.k) 通过。验证范围为解析 SemVer 三段版本、预发布与构建标识，比较任意长度数字及检查单个比较约束。
-- [独立判据及枚举](model.k) 生成 100 个观察值，期望为真的有 45 个，为假的有 55 个。
-- 输入边界为对 SemVer 示例序列两两比较，另测前导零和非法标识。
-- 契约文件 SHA-256 为 `8c2323d1578278ec320afa6ddc61f265900aed6e9ca6ab3002d9959e641c730c`。
+- 实现提交 `9d4f00d7fb5cdf09b4f5ecdbb6ef739d055679c8`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
+- [端到端程序](../tests/e2e.k) 通过。验证范围为解析 SemVer 三段版本、预发布与构建标识，比较任意长度数字及检查单个比较约束。 宽松版本规范化、uint64 限制、与严格最低版本比较及错误时输出保持。
+- [独立判据及枚举](model.k) 生成 137 个观察值，期望为真的有 50 个，为假的有 87 个。
+- 输入边界为原有 100 对优先级比较，另加 37 个宽松输入与 1.28.0 的固定判据，覆盖上游样例、Unicode 空白、预发布、元数据和溢出。
+- 契约文件 SHA-256 为 `945825d4c4bd857e19420313aae0f514d7574e3f691e33ec969b125fcc614eac`。
 
 ## 结果
 
 ```text
-states: 199 generated, 100 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=99 Evaluate=99
+states: 273 generated, 137 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=136 Evaluate=136
 VERDICT: PASS
-states: 201 generated, 101 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=100 Evaluate=100
+states: 275 generated, 138 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=137 Evaluate=137
 VERDICT: PASS
 ```
 
@@ -21,7 +21,7 @@ TLC 穷举前 N−1 和全部 N 个观察值。每个编号由 K 测试程序的
 
 ## 反例
 
-在临时副本把 `    if x { if a.len < b.len { return -1; } if a.len > b.len { return 1; } }` 改为 `    if x { if a.len > b.len { return -1; } if a.len > b.len { return 1; } }` 后，第 45 号观察值出现反例。预期 1，实际 0，后置条件 0。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
+在临时副本把 `return compare(normalized, minimum);` 改为 `return compare(minimum, normalized);` 后，第 100 号观察值出现反例。预期 0，实际 1，后置条件 0。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
 
 ## 复核
 
