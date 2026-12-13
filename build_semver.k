@@ -103,3 +103,82 @@ fn compare_tolerant(version: const u8[:], minimum: const u8[:]) -> i64 {
     if !bounded_version(minimum) || !parse_tolerant(version, normalized) { return -2; }
     return compare(normalized, minimum);
 }
+
+// golang.org/x/mod/semver (mandatory 'v' prefix, short vM / vM.m expansion, +build stripped in Canonical)
+// and golang.org/x/mod/module path case-escaping ('A'..'Z' <-> '!a'..'z').
+fn mod_semver_parse(v: const u8[:], major: u8[>..]&, minor: u8[>..]&, patch: u8[>..]&, pre: u8[>..]&) -> bool {
+    if v.len < 2 || v[0] != 'v' { return false; }
+    let body, build, hb = split_once(v[1..], '+');
+    if hb && !labels(build, false) { return false; }
+    let core, pr, hp = split_once(body, '-');
+    if hp && !labels(pr, true) { return false; }
+    let parts = split(core, '.');
+    if parts.len < 1 || parts.len > 3 { return false; }
+    if hp && parts.len != 3 { return false; }
+    for x in parts { if !numeric(x) || (x.len > 1 && x[0] == '0') { return false; } }
+    major.clear(); major.append(parts[0]);
+    minor.clear(); minor.append(if parts.len >= 2 { parts[1] } else { "0" });
+    patch.clear(); patch.append(if parts.len >= 3 { parts[2] } else { "0" });
+    pre.clear(); if hp { pre.append(pr); }
+    return true;
+}
+fn mod_semver_valid(v: const u8[:]) -> bool {
+    var a = str(""); var b = str(""); var c = str(""); var p = str("");
+    return mod_semver_parse(v, a, b, c, p);
+}
+fn mod_semver_canonical(v: const u8[:], out: u8[>..]&) -> bool {
+    var maj = str(""); var min_s = str(""); var pat = str(""); var pre = str("");
+    if !mod_semver_parse(v, maj, min_s, pat, pre) { return false; }
+    var res = str("v", maj, ".", min_s, ".", pat);
+    if pre.len > 0 { res.push('-'); res.append(pre); }
+    out.clear(); out.append(res);
+    return true;
+}
+fn mod_semver_major_minor(v: const u8[:], out: u8[>..]&) -> bool {
+    var maj = str(""); var min_s = str(""); var pat = str(""); var pre = str("");
+    if !mod_semver_parse(v, maj, min_s, pat, pre) { return false; }
+    var res = str("v", maj, ".", min_s);
+    out.clear(); out.append(res);
+    return true;
+}
+fn mod_semver_compare(a: const u8[:], b: const u8[:]) -> i64 {
+    var ca = str(""); var cb = str("");
+    let va = mod_semver_canonical(a, ca);
+    let vb = mod_semver_canonical(b, cb);
+    if !va && !vb { return 0; }
+    if !va { return -1; }
+    if !vb { return 1; }
+    return compare(ca[1..], cb[1..]);
+}
+fn mod_escape_path(path: const u8[:], out: u8[>..]&) -> bool {
+    if path.len == 0 || path.len > 512 { return false; }
+    var res = str("");
+    for c in path {
+        if c < 33 || c >= 127 || c == '!' { return false; }
+        if c >= 'A' && c <= 'Z' { res.push('!'); res.push(c + 32); }
+        else { res.push(c); }
+    }
+    out.clear(); out.append(res);
+    return true;
+}
+fn mod_unescape_path(escaped: const u8[:], out: u8[>..]&) -> bool {
+    if escaped.len == 0 || escaped.len > 1024 { return false; }
+    var res = str("");
+    var i = 0;
+    while i < escaped.len {
+        let c = escaped[i];
+        if c < 33 || c >= 127 || (c >= 'A' && c <= 'Z') { return false; }
+        if c == '!' {
+            if i + 1 >= escaped.len { return false; }
+            let nxt = escaped[i + 1];
+            if nxt < 'a' || nxt > 'z' { return false; }
+            res.push(nxt - 32);
+            i += 2;
+        } else {
+            res.push(c);
+            i += 1;
+        }
+    }
+    out.clear(); out.append(res);
+    return true;
+}

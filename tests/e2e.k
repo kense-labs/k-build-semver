@@ -15,5 +15,15 @@ fn main() {
     assert(build_semver::compare_tolerant("v1.28.0-rc.2", "1.28.0") == -1);
     assert(build_semver::compare_tolerant("v1.28.0+k3s2", "1.28.0") == 0);
     assert(build_semver::valid("18446744073709551616.0.0"));
+    // golang.org/x/mod semver & module path escaping checks.
+    assert(build_semver::mod_semver_valid("v1.37.4+k3s1") && !build_semver::mod_semver_valid("1.37.4"));
+    var canon = str(""); var mm = str("");
+    assert(build_semver::mod_semver_canonical("v1.37+k3s1", canon) && canon[..] == "v1.37.0");
+    assert(build_semver::mod_semver_major_minor("v1.37.4-rc.1+k3s1", mm) && mm[..] == "v1.37");
+    assert(build_semver::mod_semver_compare("bad", "v0.0.1") == -1 && build_semver::mod_semver_compare("v1.2+a", "v1.2.0+b") == 0);
+    var esc = str(""); var unesc = str("");
+    assert(build_semver::mod_escape_path("github.com/Microsoft/hcsshim", esc) && esc[..] == "github.com/!microsoft/hcsshim");
+    assert(build_semver::mod_unescape_path(esc, unesc) && unesc[..] == "github.com/Microsoft/hcsshim");
+    assert(!build_semver::mod_unescape_path("github.com/!Microsoft/x", unesc) && !build_semver::mod_unescape_path("a!", unesc));
     print("E2E OK");
 }
