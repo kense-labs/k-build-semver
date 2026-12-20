@@ -1,6 +1,6 @@
 # 有限域契约验证
 
-- 实现提交 `97fca414675e2249e8f5dbffa54b923113e76970`，工具 `k v0.2.2-1-gad64ed9-dirty (runtime 2f7840622c2e)`
+- 实现提交 `97fca414675e2249e8f5dbffa54b923113e76970`，工具 `k v0.8.5 (runtime 05df1a2ae2ee)`
 - [端到端程序](../tests/e2e.k) 通过。验证范围为解析 SemVer 三段版本、预发布与构建标识，比较任意长度数字及检查单个比较约束；宽松版本规范化、uint64 限制与严格最低版本比较；新增 golang.org/x/mod 的强制 v 前缀 semver 校验/规范化/MajorMinor/比较及 Go 模块路径大小写转义往返。不负责完整 go.mod MVS 依赖图求解。
 - [独立判据及枚举](model.k) 生成 217 个观察值，期望为真的有 88 个，为假的有 129 个。
 - 输入边界为保留原 137 项 SemVer 与宽松比较判据，新增 32 项 mod_semver 校验与规范化、16 项 mod_semver_compare 比较及 32 项 module 路径转义/反转义往返判据，共 217 项。
