@@ -25,5 +25,6 @@ fn main() {
     assert(build_semver::mod_escape_path("github.com/Microsoft/hcsshim", esc) && esc[..] == "github.com/!microsoft/hcsshim");
     assert(build_semver::mod_unescape_path(esc, unesc) && unesc[..] == "github.com/Microsoft/hcsshim");
     assert(!build_semver::mod_unescape_path("github.com/!Microsoft/x", unesc) && !build_semver::mod_unescape_path("a!", unesc));
+    assert(build_semver::matches("1.28.0", "1.28.0") && build_semver::parse_tolerant("\xe2\x81\x9f1.2.3\xe2\x80\x80", out) && out[..] == "1.2.3");
     print("E2E OK");
 }
