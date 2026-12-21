@@ -2,36 +2,72 @@ namespace build_semver;
 
 import std;
 
-fn numeric(s: const u8[:]) -> bool { if s.len == 0 { return false; } for c in s { if !ascii::is_digit(c) { return false; } } return true; }
-fn labels(s: const u8[:], pre: bool) -> bool {
-    if s.len == 0 { return false; }
-    for x in split(s, '.') { if x.len == 0 || (pre && x.len > 1 && x[0] == '0' && numeric(x)) { return false; }
-        for c in x { if !ascii::is_alnum(c) && c != '-' { return false; } } } return true;
+inline fn numeric(s: const u8[:]) -> bool { if s.len == 0 { return false; } for c in s { if c < '0' || c > '9' { return false; } } return true; }
+inline fn labels(s: const u8[:], pre: bool) -> bool {
+    let n = s.len;
+    if n == 0 { return false; }
+    var slen = 0; var all_dig = true; var first_zero = false;
+    for i in n {
+        let c = s[i];
+        if c == '.' {
+            if slen == 0 || (pre && slen > 1 && all_dig && first_zero) { return false; }
+            slen = 0; all_dig = true; first_zero = false;
+        } else {
+            if slen == 0 { first_zero = c == '0'; }
+            slen += 1;
+            let d = c >= '0' && c <= '9';
+            if !d { all_dig = false; if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-') { return false; } }
+        }
+    }
+    return slen > 0 && !(pre && slen > 1 && all_dig && first_zero);
 }
-fn valid(s: const u8[:]) -> bool {
+inline fn valid(s: const u8[:]) -> bool {
     let body, build, b = split_once(s, '+'); if b && !labels(build, false) { return false; }
     let core, pre, p = split_once(body, '-'); if p && !labels(pre, true) { return false; }
-    let parts = split(core, '.'); if parts.len != 3 { return false; }
-    for x in parts { if !numeric(x) || (x.len > 1 && x[0] == '0') { return false; } }
-    return true;
+    let cn = core.len; var slen = 0; var count = 0; var first_zero = false;
+    for i in cn {
+        let c = core[i];
+        if c == '.' {
+            if slen == 0 || (slen > 1 && first_zero) { return false; }
+            count += 1; slen = 0; first_zero = false;
+        } else {
+            if c < '0' || c > '9' { return false; }
+            if slen == 0 { first_zero = c == '0'; }
+            slen += 1;
+        }
+    }
+    return count == 2 && slen > 0 && !(slen > 1 && first_zero);
 }
-fn compare_part(a: const u8[:], b: const u8[:]) -> i64 {
+inline fn compare_part(a: const u8[:], b: const u8[:]) -> i64 {
     let x = numeric(a); let y = numeric(b); if x != y { return if x { -1 } else { 1 }; }
     if x { if a.len < b.len { return -1; } if a.len > b.len { return 1; } }
-    for i in min(a.len, b.len) { if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 }; } }
+    let lim = if a.len < b.len { a.len } else { b.len };
+    for i in lim { if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 }; } }
     return sign(a.len - b.len);
 }
-fn compare(a: const u8[:], b: const u8[:]) -> i64 {
+inline fn compare_dot_parts(a: const u8[:], b: const u8[:]) -> i64 {
+    var ia = 0; var ib = 0; let na = a.len; let nb = b.len;
+    loop {
+        var ea = ia; while ea < na && a[ea] != '.' { ea += 1; }
+        var eb = ib; while eb < nb && b[eb] != '.' { eb += 1; }
+        let c = compare_part(a[ia..ea], b[ib..eb]);
+        if c != 0 { return c; }
+        let da = ea == na; let db = eb == nb;
+        if da || db { return if da && db { 0 } else if da { -1 } else { 1 }; }
+        ia = ea + 1; ib = eb + 1;
+    }
+}
+inline fn compare(a: const u8[:], b: const u8[:]) -> i64 {
     if !valid(a) || !valid(b) { return -2; }
     let u, ba, ha = split_once(a, '+'); let v, bb, hb = split_once(b, '+');
     let ca, pa, x = split_once(u, '-'); let cb, pb, y = split_once(v, '-');
-    let f = split(ca, '.'); let g = split(cb, '.');
-    for i in 3 { let c = compare_part(f[i], g[i]); if c != 0 { return c; } }
+    let cc = compare_dot_parts(ca, cb);
+    if cc != 0 { return cc; }
     if x != y { return if x { -1 } else { 1 }; }
-    let p = split(pa, '.'); let q = split(pb, '.'); for i in min(p.len, q.len) { let c = compare_part(p[i], q[i]); if c != 0 { return c; } }
-    return sign(p.len - q.len);
+    if !x { return 0; }
+    return compare_dot_parts(pa, pb);
 }
-fn matches(rule: const u8[:], v: const u8[:]) -> bool {
+inline fn matches(rule: const u8[:], v: const u8[:]) -> bool {
     for op in [">=", "<=", ">", "<", "="] { if starts_with(rule, op) {
         let c = compare(v, rule[op.len..]); if c == -2 { return false; }
         return (c == 0 && contains(op, '=')) || (c > 0 && op[0] == '>') || (c < 0 && op[0] == '<');
@@ -40,7 +76,7 @@ fn matches(rule: const u8[:], v: const u8[:]) -> bool {
 }
 
 // Unicode White_Space at the start of a UTF-8 byte slice.
-fn space_width(s: const u8[:]) -> i64 {
+inline fn space_width(s: const u8[:]) -> i64 {
     if s.len == 0 { return 0; }
     if s[0] == 32 || (s[0] >= 9 && s[0] <= 13) { return 1; }
     if s.len < 2 { return 0; }
@@ -54,7 +90,7 @@ fn space_width(s: const u8[:]) -> i64 {
     }
     return 0;
 }
-fn fits_component(x: const u8[:]) -> bool {
+inline fn fits_component(x: const u8[:]) -> bool {
     return compare_part(x, "18446744073709551615") <= 0;
 }
 fn bounded_version(s: const u8[:]) -> bool {
@@ -98,7 +134,7 @@ fn parse_tolerant(s: const u8[:], out: u8[>..]&) -> bool {
     if !bounded_version(result) { return false; }
     out.clear(); out.append(result); return true;
 }
-fn compare_tolerant(version: const u8[:], minimum: const u8[:]) -> i64 {
+inline fn compare_tolerant(version: const u8[:], minimum: const u8[:]) -> i64 {
     var normalized = str("");
     if !bounded_version(minimum) || !parse_tolerant(version, normalized) { return -2; }
     return compare(normalized, minimum);
@@ -106,7 +142,7 @@ fn compare_tolerant(version: const u8[:], minimum: const u8[:]) -> i64 {
 
 // golang.org/x/mod/semver (mandatory 'v' prefix, short vM / vM.m expansion, +build stripped in Canonical)
 // and golang.org/x/mod/module path case-escaping ('A'..'Z' <-> '!a'..'z').
-fn mod_semver_parse(v: const u8[:], major: u8[>..]&, minor: u8[>..]&, patch: u8[>..]&, pre: u8[>..]&) -> bool {
+inline fn mod_semver_parse(v: const u8[:], major: u8[>..]&, minor: u8[>..]&, patch: u8[>..]&, pre: u8[>..]&) -> bool {
     if v.len < 2 || v[0] != 'v' { return false; }
     let body, build, hb = split_once(v[1..], '+');
     if hb && !labels(build, false) { return false; }
@@ -122,11 +158,11 @@ fn mod_semver_parse(v: const u8[:], major: u8[>..]&, minor: u8[>..]&, patch: u8[
     pre.clear(); if hp { pre.append(pr); }
     return true;
 }
-fn mod_semver_valid(v: const u8[:]) -> bool {
+inline fn mod_semver_valid(v: const u8[:]) -> bool {
     var a = str(""); var b = str(""); var c = str(""); var p = str("");
     return mod_semver_parse(v, a, b, c, p);
 }
-fn mod_semver_canonical(v: const u8[:], out: u8[>..]&) -> bool {
+inline fn mod_semver_canonical(v: const u8[:], out: u8[>..]&) -> bool {
     var maj = str(""); var min_s = str(""); var pat = str(""); var pre = str("");
     if !mod_semver_parse(v, maj, min_s, pat, pre) { return false; }
     var res = str("v", maj, ".", min_s, ".", pat);
@@ -134,7 +170,7 @@ fn mod_semver_canonical(v: const u8[:], out: u8[>..]&) -> bool {
     out.clear(); out.append(res);
     return true;
 }
-fn mod_semver_major_minor(v: const u8[:], out: u8[>..]&) -> bool {
+inline fn mod_semver_major_minor(v: const u8[:], out: u8[>..]&) -> bool {
     var maj = str(""); var min_s = str(""); var pat = str(""); var pre = str("");
     if !mod_semver_parse(v, maj, min_s, pat, pre) { return false; }
     var res = str("v", maj, ".", min_s);
@@ -150,7 +186,7 @@ fn mod_semver_compare(a: const u8[:], b: const u8[:]) -> i64 {
     if !vb { return 1; }
     return compare(ca[1..], cb[1..]);
 }
-fn mod_escape_path(path: const u8[:], out: u8[>..]&) -> bool {
+inline fn mod_escape_path(path: const u8[:], out: u8[>..]&) -> bool {
     if path.len == 0 || path.len > 512 { return false; }
     var res = str("");
     for c in path {
@@ -161,7 +197,7 @@ fn mod_escape_path(path: const u8[:], out: u8[>..]&) -> bool {
     out.clear(); out.append(res);
     return true;
 }
-fn mod_unescape_path(escaped: const u8[:], out: u8[>..]&) -> bool {
+inline fn mod_unescape_path(escaped: const u8[:], out: u8[>..]&) -> bool {
     if escaped.len == 0 || escaped.len > 1024 { return false; }
     var res = str("");
     var i = 0;
